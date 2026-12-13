@@ -1,0 +1,54 @@
+PIRATES 3D  •  DE KRAKEN
+
+Pak de hele map uit en laat alle bestanden bij elkaar.
+Windows   Dubbelklik op Pirates3D.exe.
+Linux     Start ./Start-Pirates.sh of open Pirates3D.
+NixOS     Gebruik ./Start-Pirates.sh met steam-run in je systeem.
+
+Je kunt offline spelen. Godot en Blender zijn niet nodig.
+Gebruik een 64-bits pc (x86-64) met een geschikte Vulkan-driver.
+De eerste start kan wat langer duren door het voorbereiden van de shaders.
+
+1   Eén speler          Bestuur de Rode Draak tegen de computer.
+2   Twee spelers        Speel samen aan één toetsenbord.
+3   Cinematic Battle    Bekijk een duel tussen twee computergestuurde schepen.
+
+                        Rode Draak        Blauwe Storm
+Versnellen              W                 ↑
+Remmen / achteruit      X                 ↓
+Links en rechts sturen  Q en E            ← en →
+Vizier links / rechts   A en D            J en L
+Vizier omlaag / omhoog  S en F            K en I
+Vizier terug op schip   R                 O
+Salvo afvuren           Spatie            Enter
+
+Je schip trekt langzaam op en houdt daarna zijn vaart. Als de meter ‘Ram’
+aangeeft, kun je met je boeg het andere schip beschadigen. Een rechte
+botsing op volle snelheid kost je tegenstander tot 29 punten.
+
+Met ASDF verplaats je het vizier ten opzichte van het andere schip.
+De gouden ruit voorspelt waar dat schip naartoe vaart. De strook op het
+water laat zien waar je salvo zal landen. Je vuurt drie bommen vanaf de
+zijkant of twee vanaf de boeg of de achtersteven. De richtlijnen vervagen
+even bij het schot. Aan het vuurspoor zie je welke bom bij welke loop hoort.
+Houd de vuurtoets vast om na het herladen weer te schieten.
+
+Zodra de Kraken je vastheeft, laat je de vuurtoets los. Druk opnieuw
+voor elke bom zodra je schip klaar is. Raak binnen acht seconden drie
+gemarkeerde tentakels. De drie gouden ruitjes tellen je treffers.
+
+Esc of P   Pauzeren en hervatten
+F11        Volledig scherm
+V          Wisselen tussen een draaiende en een rustige camera
+H          Interface verbergen of tonen tijdens het duel
+M          Alle geluiden uit of aan
+N          Alleen de muziek uit of aan
+
+Open Speluitleg via het hoofdmenu of pauzemenu voor een korte uitleg.
+
+Het water komt uit Strand 3D NVIDIA. De lucht en het zand gebruiken
+CC0-materiaal van Poly Haven. De lettertypen Figtree en Fraunces vallen
+onder de SIL Open Font License in OFL.txt.
+
+De meegeleverde speler gebruikt Godot Engine 4.7.2. Zie ook
+GODOT-LICENSE.txt en GODOT-COPYRIGHT.txt in de speldownload.

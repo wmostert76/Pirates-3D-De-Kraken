@@ -1,0 +1,22 @@
+# Lokale Godot-imports en builds
+.godot/
+.import/
+export_credentials.cfg
+/release/
+/preview/*.mp4
+*.pck
+*.tmp
+*.log
+
+# Lokale omgeving en de oude Strand-installatie
+/original/
+*.desktop
+.idea/
+.vscode/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+*.blend[0-9]*

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1250" height="340" viewBox="0 0 1250 340">
+<defs>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffddd"/><stop offset=".23" stop-color="#fff5ac"/><stop offset=".47" stop-color="#ffd475"/><stop offset=".54" stop-color="#f8b745"/><stop offset=".77" stop-color="#cd7e28"/><stop offset="1" stop-color="#ffe589"/></linearGradient>
+<path id="title" fill-rule="evenodd" d="
+M24 39L148 45C256 44 257 185 138 194L112 194 112 248 150 267 33 303 55 265 55 74Z
+M112 76V164H132Q172 156 168 115Q166 78 132 77Z
+M226 64L338 68 314 94 314 215 344 235 224 254 254 221 254 92Z
+M349 68L452 67C553 56 565 154 490 167L530 207 573 225Q521 244 490 217L431 157 441 157C495 152 492 86 446 91L431 91 431 196 459 221 349 233 377 205 377 97Z
+M521 214L553 183 605 65 586 43 675 31 657 63 711 181 740 213 635 208 655 188 644 162 585 162 573 190 593 210Z
+M597 138H635L615 91Z
+M703 66L870 67 886 123 842 94 813 94 813 194 841 221 728 214 756 193 756 93 731 93 687 119Z
+M881 68L1034 62 1048 121 1008 93 962 93 962 136 1004 136 1025 116 1021 180 999 163 962 161 962 208 1010 214 1052 183 1035 246 877 225 906 202 906 92Z
+M1200 39L1216 123 1176 87C1122 70 1099 112 1163 145C1274 201 1204 314 1099 267L1076 277 1055 182Q1102 236 1145 230C1175 225 1170 201 1118 177C1019 130 1057 28 1175 53Z"/>
+</defs>
+<g stroke-linejoin="round">
+<use xlink:href="#title" transform="translate(0 11)" fill="#061525" stroke="#061525" stroke-width="28"/>
+<use xlink:href="#title" transform="translate(0 8)" fill="#813d18" stroke="#763619" stroke-width="12"/>
+<use xlink:href="#title" fill="#432322" stroke="#402120" stroke-width="9"/>
+<use xlink:href="#title" fill="url(#gold)" stroke="#fff0a0" stroke-width="3"/>
+</g>
+<path d="M63 256V68L49 53 89 58 74 73V238ZM264 217V87L253 75 293 76 276 91V202ZM383 200V91L375 79 411 80 394 94V185ZM569 173L613 68 611 95ZM764 188V84L716 79 792 76 775 93 775 176ZM914 194V89L906 78 942 78 924 94V180ZM1087 110Q1102 160 1159 176Q1090 160 1087 110Z" fill="#fffadc" opacity=".69"/>
+</svg>

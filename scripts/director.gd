@@ -24,6 +24,7 @@ var formation_distance:=0.
 
 func prepare(state:Battle) -> void:
     battle=state
+    battle.camera=self
     battle.jolt.connect(kick)
     rng.seed=7234
     near=.38
@@ -61,10 +62,11 @@ func menu(dt:float,t:float) -> void:
     aspect=frame.aspect()
     yaw=-.32+side
     elevation=.312+(.026*cos(t*.256) if motion else .01)
+    elevation-=.121*battle.sea.dusk
     fov=38.8
     distance=maxf(26.77,42.4/aspect)+(.76*cos(t*.204) if motion else 0.)
     var right:=Vector3(cos(yaw),0.,-sin(yaw))
-    var aim:=battle.ships[0].position+Vector3.UP*5.08
+    var aim:=battle.ships[battle.solo_team].position+Vector3.UP*5.08
     focus=aim-right*distance*tan(deg_to_rad(fov*.5))*aspect*.282
     _place(dt)
 
@@ -112,7 +114,8 @@ func duel(dt:float,snap:=false) -> void:
     # Reserve the bottom band during an encounter. This also keeps an
     # approaching bow clear while the eight-second escape display is active.
     var reserved:=kr.phase in [Beast.Stage.SHADOW,Beast.Stage.RISE,Beast.Stage.GRIP]
-    lower_margin=move_toward(lower_margin,.608 if reserved else .831,dt*.882)
+    var band:=.70 if not spectator and battle.elapsed<10. else .831
+    lower_margin=move_toward(lower_margin,.608 if reserved else band,dt*.882)
     var tight:=clampf(1.-vector.length()/37.,0.,1.)
     var speed:=.18 if spectator else .112
     var fire:=.0
@@ -126,10 +129,6 @@ func duel(dt:float,snap:=false) -> void:
         var phase:=shot.age/shot.flight
         fire=sin(PI*clampf(phase,0.,1.))*(1.-steady)
         target+=((shot.at-target)*Vector3(1.,.28,1.)).limit_length(2.17)*fire*(.68 if spectator else .19)
-    if not spectator and not reserved:
-        for i in 2:
-            if battle.human(i):
-                target+=battle.ships[i].correction*.13
     if kr.visible:
         target=target.lerp((kr.position+kr.head.global_position)*.5+Vector3.UP*3.7,terror*.255)
     if reserved:
@@ -169,7 +168,9 @@ func duel(dt:float,snap:=false) -> void:
             var ship:=battle.ships[i]
             var foe:=battle.ships[1-i]
             var aim:=ship.aim_point(foe)
-            fit=maxf(fit,_required(aim,right,up,eye,ty)+2.5)
+            # A screen cursor cannot be used to frame the camera that projects
+            # it. Fitting the shot to the edge of its own frame causes runaway zoom.
+            if not ship.manual:fit=maxf(fit,_required(aim,right,up,eye,ty)+2.5)
             if ship.aim_focus>0.:
                 var future:=(foe.position+foe.velocity*battle.flight_time(ship,aim)).limit_length(Ship.LIMIT)
                 fit=lerpf(fit,maxf(fit,_required(future,right,up,eye,ty)+2.),steady)
@@ -184,6 +185,7 @@ func duel(dt:float,snap:=false) -> void:
     distance=lerpf(distance,fit,1. if snap else 1.-exp(-dt*(5.2 if fit>distance else 2.45)))
     distance=maxf(distance,fit*.972)
     _place(dt)
+    for ship in battle.ships:ship.sync_cursor(self)
 
 func begin_finale() -> void:
     end_yaw=yaw

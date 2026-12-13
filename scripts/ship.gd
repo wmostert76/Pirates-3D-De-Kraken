@@ -3,26 +3,43 @@ extends Node3D
 const FLEET := [preload("res://models/dragon.glb"),preload("res://models/storm.glb")]
 const CLOTH := preload("res://shaders/cloth.gdshader")
 const Sea := preload("res://scripts/sea.gd")
+const Crew := preload("res://scripts/crew.gd")
 const FULL := 100
+const RUM_RELOAD := 1.36
+const RUM_TIME := 7.5
+var crew:=Crew.new()
+var lamps:Array[OmniLight3D]=[]
+var glass:StandardMaterial3D
+var lit_deck:=false
+var rum_left:=0.
+var reload_span:=2.15
+var lightweight:=false
 const RELOAD := 2.15
 const ESCAPE_RELOAD := 1.33
 const MAX_SPEED := 8.6
 const LIMIT := 34.
 const TITLE: Array[String] = ["Rode Draak","Blauwe Storm"]
 const TINT: Array[Color] = [Color("ff5245"),Color("3ab8ff")]
-const INPUT := [[KEY_W,KEY_X,KEY_Q,KEY_E,KEY_SPACE],[KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_ENTER]]
-const AIM := [[KEY_A,KEY_D,KEY_S,KEY_F],[KEY_J,KEY_L,KEY_K,KEY_I]]
+const INPUT := [[KEY_Z,KEY_X,KEY_Q,KEY_E,KEY_SPACE],[KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_ENTER]]
+const AIM := [[KEY_A,KEY_D,KEY_S,KEY_W],[KEY_J,KEY_L,KEY_K,KEY_I]]
 const BANK_NAMES := {"R":"Stuurboord", "L":"Bakboord", "Bow":"Boeg", "Aft":"Achtersteven"}
 var ports:Dictionary={}
 var mount_rest:Dictionary={}
 var kickback:Dictionary={}
 var aimed:Array[Node3D]=[]
-var correction:=Vector3.ZERO
+const SIGHT_MARGIN:=36.
+var manual:=false
+var fine_aim:=false
+var cursor_uv:=Vector2(.5,.5)
+var cursor_world:=Vector3.ZERO
+var pressed_once:=Vector2.ZERO
+var prev_move:=Vector2.ZERO
 var aim_hold:=0.
 var aim_focus:=0.
 var alternate:=0
 var thrust_time:=0.
 var team:int
+var controller:int
 var model:Node3D
 var sea:Sea
 var sails:Array[ShaderMaterial]=[]
@@ -60,9 +77,12 @@ var velocity:Vector3:
 
 func prepare(which:int, water:Sea) -> void:
     team=which
+    controller=which
     sea=water
     model=FLEET[team].instantiate()
     add_child(model)
+    model.add_child(crew)
+    crew.board(team)
     # Keep the exported Blender empties attached to the rocking hull.
     for bank:String in BANK_NAMES:
         var sockets:Array[Node3D]=[]
@@ -78,6 +98,9 @@ func prepare(which:int, water:Sea) -> void:
         part.layers=2
         for i in part.mesh.get_surface_count():
             var mat:StandardMaterial3D=part.mesh.surface_get_material(i)
+            if mat.resource_name=="Glass":
+                if glass==null:glass=mat.duplicate()
+                part.set_surface_override_material(i,glass)
             if not mat.resource_name.begins_with("Sail"):continue
             if not fabrics.has(mat):
                 var fabric:=ShaderMaterial.new()
@@ -90,6 +113,30 @@ func prepare(which:int, water:Sea) -> void:
                 sea.cloth.append(fabric)
             part.set_surface_override_material(i,fabrics[mat])
 
+    # The four glass lanterns in blender/ships.py move with the hull.
+    for sign_x:float in [-1.,1.]:
+        for aft in [true,false]:
+            var lamp:=OmniLight3D.new()
+            lamp.light_color=Color("ff9f3c")
+            lamp.omni_range=3.46 if aft else 2.67
+            lamp.light_energy=0.
+            lamp.visible=false
+            lamp.position=Vector3(1.47*sign_x,4.23 if team else 4.02,6.06) if aft else Vector3(1.24*sign_x,3.15 if team else 3.,-4.51)
+            model.add_child(lamp)
+            lamps.append(lamp)
+
+func _lanterns() -> void:
+    var glow:=sea.dusk*(1.-smoothstep(.59,1.94,sinking_time))*smoothstep(-2.,-.3,model.position.y)
+    if glow<.001:glow=0.
+    if glow==0. and not lit_deck:return
+    var t:=sea.clock+1.9*team
+    lit_deck=glow>0.
+    if glass:glass.emission_energy_multiplier=1.+glow*(6.4+.41*cos(t*8.77))
+    for j in lamps.size():
+        var lamp:=lamps[j]
+        lamp.visible=lit_deck
+        lamp.light_energy=glow*(2.08+.153*sin(t*9.24+j*1.77)+.137*sin(t*5.2+j))
+
 func reset(p:Vector3,angle:float) -> void:
     position=p
     heading=angle
@@ -99,6 +146,9 @@ func reset(p:Vector3,angle:float) -> void:
     alternate=0
     recenter()
     hp=FULL
+    rum_left=0.
+    reload_span=RELOAD
+    crew.reset()
     trapped=false
     sinking=false
     sinking_time=0.
@@ -159,33 +209,70 @@ func steer(dt:float, turn:float, throttle:float) -> void:
     position=position.limit_length(LIMIT)
 
 func recenter() -> void:
-    correction=Vector3.ZERO
+    manual=false
+    fine_aim=false
+    cursor_uv=Vector2(.5,.5)
+    cursor_world=Vector3.ZERO
+    pressed_once=Vector2.ZERO
+    prev_move=Vector2.ZERO
     aim_hold=0.
     aim_focus=0.
 
-func adjust_aim(dt:float,screen_right:Vector3) -> void:
-    var k:Array=AIM[team]
+func tap_aim(key:Key) -> void:
+    # Preserve taps pressed and released between two fixed simulation steps.
+    var keys_for_player:Array=AIM[controller]
+    match keys_for_player.find(key):
+        0:pressed_once.x=-1.
+        1:pressed_once.x=1.
+        2:pressed_once.y=1.
+        3:pressed_once.y=-1.
+
+func sight_center(cam:Camera3D,foe:Node3D) -> Vector2:
+    if manual:return cursor_uv*cam.get_viewport().get_visible_rect().size
+    return cam.unproject_position(foe.position)
+
+func sync_cursor(cam:Camera3D) -> void:
+    if not manual:return
+    var sz:=cam.get_viewport().get_visible_rect().size
+    var edge:=Vector2.ONE*SIGHT_MARGIN
+    var pix:=(cursor_uv*sz).clamp(edge,sz-edge)
+    cursor_uv=pix/sz
+    var origin:=cam.project_ray_origin(pix)
+    var ray:=cam.project_ray_normal(pix)
+    # Plane through the average waterline. Waves do not jostle the cursor.
+    if ray.y<-.001:cursor_world=origin-ray*(origin.y/ray.y)
+
+func adjust_aim(dt:float,cam:Camera3D,foe:Node3D) -> void:
+    var k:Array=AIM[controller]
     var stick:=Vector2(float(Input.is_physical_key_pressed(k[1]))-float(Input.is_physical_key_pressed(k[0])),
-        float(Input.is_physical_key_pressed(k[3]))-float(Input.is_physical_key_pressed(k[2])))
+        float(Input.is_physical_key_pressed(k[2]))-float(Input.is_physical_key_pressed(k[3])))
+    # Do not let a held key on one axis swallow a quick tap on the other.
+    if stick.x==0. and not Input.is_physical_key_pressed(k[0]):stick.x=pressed_once.x
+    if stick.y==0. and not Input.is_physical_key_pressed(k[2]):stick.y=pressed_once.y
+    fine_aim=Input.is_physical_key_pressed(KEY_SHIFT if controller==0 else KEY_U)
+    pressed_once=Vector2.ZERO
     if stick==Vector2.ZERO:
         aim_hold=0.
         aim_focus=maxf(0.,aim_focus-dt)
-        return
-    aim_hold+=dt
-    aim_focus=1.35
-    var screen_up:=Vector3.UP.cross(screen_right)
-    var direction:=screen_right*stick.x+screen_up*stick.y
-    var rate:=lerpf(6.,19.,smoothstep(.06,.45,aim_hold))
-    correction=(correction+direction.normalized()*rate*dt).limit_length(22.)
+    else:
+        if prev_move.dot(stick)<=0.:aim_hold=0.
+        var sz:=cam.get_viewport().get_visible_rect().size
+        var px:=sight_center(cam,foe)
+        aim_hold=0. if fine_aim else aim_hold+dt
+        aim_focus=1.35
+        var speed_px:=103. if fine_aim else lerpf(193.,715.,smoothstep(.078,.39,aim_hold))
+        cursor_uv=(px+stick.normalized()*speed_px*dt)/sz
+        manual=true
+    prev_move=stick
+    sync_cursor(cam)
 
 func aim_point(foe:Node3D) -> Vector3:
-    var p:Vector3=(foe.position+correction).limit_length(LIMIT+2.)
-    var relative:=p-position
-    # Keep the cursor out of our own hull in close quarters.
-    if relative.length()<.05:relative=(foe.position-position).normalized()
-    var minimum:=5. if battery(position+relative) in ["L","R"] else 7.5
-    if relative.length()<minimum:relative=relative.normalized()*minimum
-    return position+relative
+    return cursor_world if manual else foe.position
+
+func aim_blocked() -> bool:
+    # Allow moving the cursor straight through the player's hull without
+    # switching banks erratically or silently changing the selected target.
+    return manual and closest(cursor_world).distance_squared_to(cursor_world)<6.25
 
 func battery(point:Vector3) -> String:
     var d:=point-position
@@ -235,11 +322,13 @@ func _recoil(dt:float) -> void:
             mount.transform=rest
         else:kickback[mount]=t
 
-func keys(dt:float) -> void:
-    var k:Array=INPUT[team]
-    var thrust:=float(Input.is_physical_key_pressed(k[0]))-float(Input.is_physical_key_pressed(k[1]))
-    var turn:=float(Input.is_physical_key_pressed(k[3]))-float(Input.is_physical_key_pressed(k[2]))
-    steer(dt,turn,thrust)
+func keys(dt:float,solo:=false) -> void:
+    var k:Array=INPUT[controller]
+    var faster:=Input.is_physical_key_pressed(k[0]) or (solo and Input.is_physical_key_pressed(KEY_UP))
+    var brake:=Input.is_physical_key_pressed(k[1]) or (solo and Input.is_physical_key_pressed(KEY_DOWN))
+    var port:=Input.is_physical_key_pressed(k[2]) or (solo and Input.is_physical_key_pressed(KEY_LEFT))
+    var starboard:=Input.is_physical_key_pressed(k[3]) or (solo and Input.is_physical_key_pressed(KEY_RIGHT))
+    steer(dt,float(starboard)-float(port),float(faster)-float(brake))
 
 func sail_ai(dt:float, enemy:Node3D, rng:RandomNumberGenerator) -> void:
     ai_timer-=dt
@@ -275,6 +364,24 @@ func frame() -> Vector4:
     var f:=forward
     return Vector4(position.x,position.z,f.x,f.z)
 
+func repair(points:int) -> int:
+    if sinking or trapped:return 0
+    var saved:=mini(FULL-hp,points)
+    hp+=saved
+    _damage()
+    return saved
+
+func celebrate() -> void:
+    rum_left=RUM_TIME
+    crew.toast_time=3.1
+    if cooldown>RUM_RELOAD:
+        cooldown=RUM_RELOAD
+        reload_span=RUM_RELOAD
+
+func _damage() -> void:
+    var damage:=clampf((76.-hp)/69.,0.,1.)
+    for sail in sails:sail.set_shader_parameter("damage",damage)
+
 func hit(points:int,offset:Vector3) -> void:
     if sinking or invulnerable>0.:return
     hp=maxi(0,hp-points)
@@ -283,8 +390,7 @@ func hit(points:int,offset:Vector3) -> void:
     heel=flip*.19
     drift-=offset.normalized()*1.7
     drift.y=0.
-    var damage:=clampf((76.-hp)/69.,0.,1.)
-    for sail in sails:sail.set_shader_parameter("damage",damage)
+    _damage()
     if hp<=0:sink(false)
 
 func sink(by_beast:bool) -> void:
@@ -295,6 +401,10 @@ func sink(by_beast:bool) -> void:
     trapped=false
 
 func animate(dt:float) -> void:
+    if not trapped:rum_left=maxf(0.,rum_left-dt)
+    if not lightweight:
+        crew.animate(dt,sea.clock,struck,trapped,sinking_time)
+        _lanterns()
     if not kickback.is_empty():_recoil(dt)
     cooldown=maxf(0.,cooldown-dt)
     invulnerable=maxf(0.,invulnerable-dt)
@@ -332,7 +442,7 @@ func animate(dt:float) -> void:
     model.rotation.x=lerpf(model.rotation.x,pitch,k)
     model.rotation.z=lerpf(model.rotation.z,roll,k)
     # The mizzen breaks off first. Other spars tilt as the ship founders.
-    if hp<=36:
+    if hp<=36 or absf(model.get_node("Mizzen").rotation.z)>.0001:
         var bend:=smoothstep(37.,9.,float(hp))
         model.get_node("Mizzen").rotation.z=lerpf(model.get_node("Mizzen").rotation.z,.404*bend,k)
         if sinking:

@@ -19,6 +19,7 @@ var battle:=Battle.new()
 var view:=Director.new()
 var hud:=Interface.new()
 var sound:=Sound.new()
+var visitor:=preload("res://scripts/visitor.gd").new()
 var home_time:=0.
 var paused_from:=Page.DUEL
 var pause_clock:=0.
@@ -42,7 +43,7 @@ func _ready() -> void:
     get_window().title="Pirates 3D – De Kraken"
     get_window().min_size=Vector2i(956,598)
     if not automated:get_tree().auto_accept_quit=false
-    for n in [sea,fx,battle,view,sound]:add_child(n)
+    for n in [sea,fx,battle,view,sound,visitor]:add_child(n)
     fx.prepare(sea)
     battle.prepare(sea,fx)
     battle.sound.connect(sound.spatial)
@@ -62,38 +63,80 @@ func _ready() -> void:
     overlay.add_child(hud)
     hud.prepare(battle,view,sound)
     hud.action.connect(choose)
-    if not automated and history.load(CONFIG)==OK:
-        sound.silence(history.get_value("game","mute",false))
-        sound.score_on=history.get_value("game","music",true)
-        view.motion=history.get_value("game","camera",true)
+    if not automated and history.load(CONFIG)==OK:_restore()
     home()
     if package_check:preload("res://scripts/package_check.gd").run.call_deferred(self)
+
+func _restore() -> void:
+    sound.silence(history.get_value("game","mute",false))
+    sound.score_on=history.get_value("game","music",true)
+    sound.level=clampi(int(history.get_value("game","volume",8)),0,10)
+    sound.tune=clampi(int(history.get_value("game","tune",-1)),-1,Sound.TUNES.size()-1)
+    sound.voices=history.get_value("game","voices",true)
+    hud.chat.shown=history.get_value("game","banter",true)
+    view.motion=history.get_value("game","camera",true)
+    sea.set_sunset(history.get_value("game","sunset",false),true)
+    battle.loot.enabled=history.get_value("game","party",true)
+    battle.difficulty=clampi(int(history.get_value("game","difficulty",1)),0,Battle.LEVELS.size()-1)
+    battle.solo_team=clampi(int(history.get_value("game","captain",0)),0,1)
+    hud.cabin.select(battle.solo_team)
+    hud.book.restore(history)
 
 func _save() -> void:
     if automated:return
     history.set_value("game","mute",sound.muted)
     history.set_value("game","music",sound.score_on)
     history.set_value("game","camera",view.motion)
-    history.save(CONFIG)
+    history.set_value("game","sunset",sea.sunset)
+    history.set_value("game","volume",sound.level)
+    history.set_value("game","tune",sound.tune)
+    history.set_value("game","voices",sound.voices)
+    history.set_value("game","banter",hud.chat.shown)
+    history.set_value("game","party",battle.loot.enabled)
+    history.set_value("game","difficulty",battle.difficulty)
+    history.set_value("game","captain",battle.solo_team)
+    hud.book.store(history)
+    var err:=history.save(CONFIG)
+    if err!=OK:push_warning("Bewaren mislukt. "+error_string(err))
 
 func home() -> void:
+    visitor.leave()
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     sound.freeze(false)
     battle.begin(Battle.Mode.SOLO,rng.randi())
     gallery_fill.visible=true
     hud.go(Page.HOME)
     home_time=0.
-    battle.ships[0].reset(Vector3(3.,0.,1.5),-2.03)
-    battle.ships[1].reset(Vector3(-.78,0.,-19.),2.29)
-    battle.ships[0].speed=2.31
-    battle.ships[1].speed=3.12
+    featured().reset(Vector3(3.,0.,1.5),-2.03)
+    distant().reset(Vector3(-.78,0.,-19.),2.29)
+    featured().speed=2.31
+    distant().speed=3.12
     view.menu(0.,0.)
+
+func featured() -> Ship:
+    return battle.ships[battle.solo_team]
+
+func distant() -> Ship:
+    return battle.ships[1-battle.solo_team]
+
+func select_captain(team:int) -> void:
+    if hud.page!=Page.HOME and (hud.page!=Page.CABIN or hud.previous!=Page.HOME):return
+    if team!=battle.solo_team:
+        battle.solo_team=team
+        hud.cabin.select(team)
+        var sw:=featured().speed
+        featured().speed=distant().speed
+        distant().speed=sw
+        _showroom(0.)
+        _save()
+    featured().crew.toast_time=2.2
+    sound.say(team,"ahoi")
 
 func _showroom(dt:float) -> void:
     home_time+=dt
     var t:=home_time
-    var a:=battle.ships[0]
-    var b:=battle.ships[1]
+    var a:=featured()
+    var b:=distant()
     a.heading=-2.03+.165*sin(t*.211)
     a.rotation.y=-a.heading
     a.position=Vector3(3.+sin(t*.19),0.,1.5+.66*cos(t*.27))
@@ -107,8 +150,9 @@ func _showroom(dt:float) -> void:
         s.animate(dt)
         fx.wake(s,dt)
     var k:=battle.beast
+    var guest:=visitor.step(dt,a.position+axis*14.64-depth*19.7,view,sea,fx,sound,view.motion)
     var moment:=fmod(t+6.3,25.)
-    var amount:=smoothstep(.0,3.8,moment)*(1.-smoothstep(10.,14.,moment))
+    var amount:=smoothstep(.0,3.8,moment)*(1.-smoothstep(10.,14.,moment))*(1.-guest)
     if amount>.0:
         k.visible=true
         k.position=a.position+axis*(15.24+.52*cos(t*.4))-depth*(19.5+1.6*cos(t*.2))
@@ -127,6 +171,7 @@ func _showroom(dt:float) -> void:
 
 func start(kind:Battle.Mode,seed_number:=-1) -> void:
     sound.freeze(false)
+    visitor.leave()
     battle.beast.watched=false
     battle.begin(kind,rng.randi() if seed_number<0 else seed_number)
     gallery_fill.visible=false
@@ -154,6 +199,9 @@ func resume() -> void:
     idle_mouse=0.
 
 func _finish(_loser:int,_kraken:bool) -> void:
+    hud.chat.result(_loser)
+    hud.book.record(battle)
+    if battle.mode!=Battle.Mode.WATCH:_save()
     hud.go(Page.END)
     view.begin_finale()
 
@@ -163,9 +211,45 @@ func choose(id:int) -> void:
         Action.LOCAL:start(Battle.Mode.LOCAL)
         Action.WATCH:start(Battle.Mode.WATCH)
         Action.HELP:hud.go(Page.HELP)
+        Action.CABIN:
+            if hud.page in [Page.HOME,Page.BREAK]:hud.go(Page.CABIN)
+        Action.CAPTAIN:
+            select_captain(1-battle.solo_team)
+        Action.BRAM,Action.ZORA:select_captain(0 if id==Action.BRAM else 1)
+        Action.PARTY:
+            if hud.page==Page.CABIN and hud.previous==Page.HOME:
+                battle.loot.enabled=not battle.loot.enabled
+                if battle.loot.enabled:sound.ui("kwak")
+                _save()
+        Action.LEVEL:
+            if hud.page==Page.CABIN and hud.previous==Page.HOME:
+                battle.difficulty=(battle.difficulty+1)%Battle.LEVELS.size()
+                _save()
+        Action.KOKO:
+            if hud.page==Page.HOME:
+                hud.chat.squawk()
+                if hud.chat.bird_gag%5==0:visitor.enter()
+        Action.NEXT_TUNE:
+            sound.tune=(sound.tune+2)%(Sound.TUNES.size()+1)-1
+            if sound.level<=0:sound.level=8
+            sound.score_on=true
+            _save()
+        Action.MUSIC_DOWN,Action.MUSIC_UP:
+            sound.adjust_level(1 if id==Action.MUSIC_UP else -1)
+            if hud.page!=Page.CABIN:
+                hud.notify("Muziek   %d%%"%(sound.level*10) if not sound.muted else "Geluid uit   ·   Druk M")
+            _save()
+        Action.BANTER:
+            hud.chat.shown=not hud.chat.shown
+            if not hud.chat.shown:hud.chat.line_t.fill(0.)
+            _save()
+        Action.VOICES:
+            sound.voices=not sound.voices
+            if sound.voices:sound.say(hud.cabin.team,"lach")
+            _save()
         Action.EXIT:shutdown()
         Action.HOME:
-            if hud.page==Page.HELP and hud.previous==Page.BREAK:hud.go(Page.BREAK)
+            if hud.page in [Page.HELP,Page.CABIN] and hud.previous==Page.BREAK:hud.go(Page.BREAK)
             else:home()
         Action.CONTINUE:resume()
         Action.REPLAY:start(battle.mode)
@@ -175,8 +259,13 @@ func choose(id:int) -> void:
             hud.notify("Geluid uit" if sound.muted else "Geluid aan")
             _save()
         Action.MUSIC:
-            sound.score_on=not sound.score_on
+            sound.toggle_music()
             hud.notify("Muziek aan" if sound.score_on else "Muziek uit")
+            _save()
+        Action.SUNSET:
+            sea.set_sunset(not sea.sunset,not view.motion or sound.paused)
+            if hud.page!=Page.CABIN and not hud.clean_view:
+                hud.notify("Avondrood" if sea.sunset else "Tropenzon")
             _save()
         Action.MOTION:
             view.motion=not view.motion
@@ -201,34 +290,47 @@ func _input(event:InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo:return
     var key:Key=event.keycode
     if key==KEY_NONE:key=event.physical_keycode
+    if hud.page==Page.DUEL and battle.input_enabled and battle.beast.phase not in [Beast.Stage.RISE,Beast.Stage.GRIP]:
+        for i in 2:
+            if battle.human(i):
+                battle.ships[i].tap_aim(event.physical_keycode if event.physical_keycode!=KEY_NONE else key)
     match key:
         KEY_ESCAPE:
             match hud.page:
                 Page.DUEL,Page.READY:pause()
                 Page.BREAK:resume()
-                Page.RESULT,Page.HELP:choose(Action.HOME)
+                Page.RESULT,Page.HELP,Page.CABIN:choose(Action.HOME)
                 Page.END:_result()
                 Page.HOME:
                     hud.selected=4
                     hud.hover=-1
             return
         KEY_F11:choose(Action.FULLSCREEN)
+        KEY_T:
+            if hud.page==Page.CABIN:choose(Action.HOME)
+            else:choose(Action.CABIN)
+        KEY_B:choose(Action.KOKO)
+        KEY_A,KEY_D:
+            if hud.page==Page.HOME or hud.page==Page.CABIN:select_captain(0 if key==KEY_A else 1)
+        KEY_MINUS,KEY_KP_SUBTRACT:choose(Action.MUSIC_DOWN)
+        KEY_PLUS,KEY_EQUAL,KEY_KP_ADD:choose(Action.MUSIC_UP)
         KEY_R,KEY_O:
-            var i:=0 if key==KEY_R else 1
+            var i:=battle.team_for(0 if key==KEY_R else 1)
             if hud.page==Page.DUEL and battle.human(i):battle.ships[i].recenter()
         KEY_M:choose(Action.MUTE)
         KEY_N:choose(Action.MUSIC)
+        KEY_G:choose(Action.SUNSET)
         KEY_V:choose(Action.MOTION)
         KEY_H:choose(Action.HUD)
         KEY_P:
             if hud.page==Page.BREAK:resume()
             else:pause()
         _:
-            if hud.page in [Page.HOME,Page.HELP,Page.BREAK,Page.RESULT]:
+            if hud.page in [Page.HOME,Page.HELP,Page.BREAK,Page.RESULT,Page.CABIN]:
                 hud.menu_input(key)
             elif hud.page==Page.DUEL:
-                if key==KEY_SPACE:battle.fire_press(0)
-                if key in [KEY_ENTER,KEY_KP_ENTER]:battle.fire_press(1)
+                if key==KEY_SPACE:battle.fire_press(battle.team_for(0))
+                if key in [KEY_ENTER,KEY_KP_ENTER]:battle.fire_press(battle.team_for(1))
 
 func _notification(what:int) -> void:
     if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and not automated:
@@ -244,17 +346,18 @@ func _notification(what:int) -> void:
 func _result() -> void:
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     hud.go(Page.RESULT)
-    sound.ui("victory")
+    sound.ui("buit" if not hud.book.recent.is_empty() else "victory")
 
 func _process(real_delta:float) -> void:
     advance(minf(real_delta,.067))
 
 func advance(dt:float) -> void:
     hud.tick(dt)
-    sound.step(dt,battle.beast.strength,hud.page in [Page.DUEL,Page.END],battle.ships[0].position)
+    var in_play:=hud.page in [Page.DUEL,Page.END] or (sound.paused and paused_from==Page.DUEL)
+    sound.step(dt,battle.beast.strength,in_play,featured().position)
     match hud.page:
         Page.HOME:_showroom(dt)
-        Page.HELP:
+        Page.HELP,Page.CABIN:
             if hud.previous!=Page.BREAK:_showroom(dt)
         Page.READY:
             var n:=3-floori(hud.age/.75)
@@ -268,7 +371,6 @@ func advance(dt:float) -> void:
         Page.DUEL:
             idle_mouse+=dt
             if idle_mouse>2.65 and not automated:Input.mouse_mode=Input.MOUSE_MODE_HIDDEN
-            battle.screen_right=Vector3(cos(view.yaw),0.,-sin(view.yaw))
             accumulator+=dt
             while accumulator>=TICK and battle.loser<0:
                 battle.step(TICK,view.position)
@@ -286,6 +388,9 @@ func advance(dt:float) -> void:
                 battle.finale(dt*.31,view.position)
                 battle.update_water(dt*.31)
     if reflections:reflections.sync()
+    if gallery_fill.visible:
+        gallery_fill.light_energy=lerpf(.78,.58,sea.dusk)
+        gallery_fill.light_color=Color("ffedce").lerp(Color("ffd1b6"),sea.dusk)
 
 func shutdown() -> void:
     if closing:return

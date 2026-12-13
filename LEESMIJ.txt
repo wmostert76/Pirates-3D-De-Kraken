@@ -1,50 +1,74 @@
-PIRATES 3D  •  DE KRAKEN
+PIRATES 3D  •  DE KRAKEN     v0.2.0
 
-Pak de hele map uit en laat alle bestanden bij elkaar.
+Pak de hele map uit en laat alle bestanden bij elkaar, ook Pirates3D.pck.
 Windows   Dubbelklik op Pirates3D.exe.
 Linux     Start ./Start-Pirates.sh of open Pirates3D.
-NixOS     Gebruik ./Start-Pirates.sh met steam-run in je systeem.
+NixOS     Gebruik ./Start-Pirates.sh met steam-run op je systeem.
 
 Je kunt offline spelen. Godot en Blender zijn niet nodig.
 Gebruik een 64-bits pc (x86-64) met een geschikte Vulkan-driver.
 De eerste start kan wat langer duren door het voorbereiden van de shaders.
 
-1   Eén speler          Bestuur de Rode Draak tegen de computer.
+SNEL AAN BOORD
+
+Druk op 1 om solo te spelen. Vaar met de pijltjes, richt met WASD en
+vuur met Spatie. W beweegt het rode vizier omhoog, S omlaag, A naar
+links en D naar rechts. Je kunt ook schuin richten. Houd Shift vast
+voor kleine correcties. Laat los en het vizier blijft op die plek in
+beeld, ook als de camera draait. Met R volg je het andere schip weer.
+
+Kies je kapitein vóór het duel met A of D. In solo gebruik je altijd de
+eerste kolom en mag je ook varen met de pijltjes. Kies je twee spelers,
+dan bestuurt speler 1 de Rode Draak en speler 2 de Blauwe Storm.
+
+1   Eén speler          Speel als Bram of Zora tegen de computer.
 2   Twee spelers        Speel samen aan één toetsenbord.
-3   Cinematic Battle    Bekijk een duel tussen twee computergestuurde schepen.
+3   Cinematic Battle    Bekijk een duel tussen twee computerkapiteins.
 
-                        Rode Draak        Blauwe Storm
-Versnellen              W                 ↑
-Remmen / achteruit      X                 ↓
-Links en rechts sturen  Q en E            ← en →
-Vizier links / rechts   A en D            J en L
-Vizier omlaag / omhoog  S en F            K en I
-Vizier terug op schip   R                 O
-Salvo afvuren           Spatie            Enter
+                        Solo / speler 1      Speler 2
+Versnellen              Z                    ↑
+Remmen / achteruit      X                    ↓
+Links en rechts sturen  Q en E               ← en →
+Vizier omhoog / omlaag  W en S               I en K
+Vizier links / rechts   A en D               J en L
+Fijn richten            Shift vasthouden     U vasthouden
+Vizier terug op schip   R                    O
+Salvo afvuren           Spatie               Enter
 
-Je schip trekt langzaam op en houdt daarna zijn vaart. Als de meter ‘Ram’
-aangeeft, kun je met je boeg het andere schip beschadigen. Een rechte
-botsing op volle snelheid kost je tegenstander tot 29 punten.
+De gouden ruit voorspelt waar het schip heen vaart. De strook over
+het water toont het salvo. Een kruis in je vizier betekent dat je op
+je eigen schip richt. Verplaats het vizier om weer te kunnen vuren.
 
-Met ASDF verplaats je het vizier ten opzichte van het andere schip.
-De gouden ruit voorspelt waar dat schip naartoe vaart. De strook op het
-water laat zien waar je salvo zal landen. Je vuurt drie bommen vanaf de
-zijkant of twee vanaf de boeg of de achtersteven. De richtlijnen vervagen
-even bij het schot. Aan het vuurspoor zie je welke bom bij welke loop hoort.
-Houd de vuurtoets vast om na het herladen weer te schieten.
+Je vuurt drie bommen vanaf de zijkant of twee vanaf de boeg of de
+achtersteven. Houd de vuurtoets vast om na het herladen weer te schieten.
+De bommen die al onderweg zijn blijven op koers als je verder richt.
+
+Je schip trekt langzaam op en houdt daarna zijn vaart. Als de meter
+‘Ram’ aangeeft, kun je met je boeg het andere schip beschadigen.
+Een rechte botsing op volle snelheid kost je tegenstander tot 29 punten.
+
+Vaar door een rumvat voor 7,5 seconden sneller herladen. Admiraal Kwak
+repareert tot 9 punten en stuurt drie eendjes mee. Je kunt in de
+Kapiteinshut ook kiezen voor een klassiek duel zonder deze extra's.
 
 Zodra de Kraken je vastheeft, laat je de vuurtoets los. Druk opnieuw
 voor elke bom zodra je schip klaar is. Raak binnen acht seconden drie
 gemarkeerde tentakels. De drie gouden ruitjes tellen je treffers.
 
 Esc of P   Pauzeren en hervatten
-F11        Volledig scherm
+T          Kapiteinshut openen vanuit het hoofdmenu of tijdens pauze
+B          Praten met Koko in het hoofdmenu
+G          Wisselen tussen tropenzon en avondrood
 V          Wisselen tussen een draaiende en een rustige camera
-H          Interface verbergen of tonen tijdens het duel
+H          Spelmeters verbergen of tonen tijdens het duel
+F11        Volledig scherm
 M          Alle geluiden uit of aan
 N          Alleen de muziek uit of aan
+− en +     Muziek zachter of harder zetten
 
-Open Speluitleg via het hoofdmenu of pauzemenu voor een korte uitleg.
+In de Kapiteinshut kun je muziek kiezen en je zes medailles bekijken.
+De spelregels, kapitein en moeilijkheidsgraad kies je vóór een duel.
+Je keuzes en je scheepslogboek blijven op je eigen computer bewaard.
 
 Het water komt uit Strand 3D NVIDIA. De lucht en het zand gebruiken
 CC0-materiaal van Poly Haven. De lettertypen Figtree en Fraunces vallen

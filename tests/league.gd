@@ -18,6 +18,7 @@ func run():
     b.input_enabled=false
     b.lite_test=true
     g.fx.enabled=false
+    b.loot.enabled=not "classic" in args
     var once:=true
     for j in count:
         var solo:bool=j%4==3
@@ -64,7 +65,7 @@ func run():
                                 print("First clipping: ",j,"/",b.elapsed," at ",uv)
                                 once=false
             if frames%480==0:await process_frame
-        print("round ",j," solo=",solo," t=%.1f"%b.elapsed," hp=",b.ships[0].hp,",",b.ships[1].hp," shots=",b.total_shots," hits=",b.total_hits," ram=",b.ram_damage," traps=",traps," escaped=",b.escaped," dist=%.1f/%.1f"%[distance/frames,max_distance]," sep=%.1f"%(avg_sep/frames)," edges=%d%%"%(100.*boundary/frames)," overlap=%.1f%%"%(600.*overlap/frames)," clips=",clips)
+        print("round ",j," solo=",solo," t=%.1f"%b.elapsed," hp=",b.ships[0].hp,",",b.ships[1].hp," shots=",b.total_shots," hits=",b.total_hits," ram=",b.ram_damage," traps=",traps," escaped=",b.escaped," rum=",b.loot.rum," ducks=",b.loot.ducks," repairs=",b.loot.repairs," dist=%.1f/%.1f"%[distance/frames,max_distance]," sep=%.1f"%(avg_sep/frames)," edges=%d%%"%(100.*boundary/frames)," overlap=%.1f%%"%(600.*overlap/frames)," clips=",clips)
         if b.loser<0 or clips>0:failures+=1
     print(count," rounds / ",failures," failures")
     quit(1 if failures>0 else 0)

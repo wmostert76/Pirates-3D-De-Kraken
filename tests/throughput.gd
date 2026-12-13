@@ -28,6 +28,7 @@ func measure(label:String,count:int) -> void:
 func run():
     g.set_process(false)
     var args:=OS.get_cmdline_user_args()
+    if "evening" in args:g.sea.set_sunset(true,true)
     if "noaa" in args:root.msaa_3d=Viewport.MSAA_DISABLED
     if "nofx" in args:g.fx.enabled=false
     if "nosky" in args:g.sea.env.sky.process_mode=Sky.PROCESS_MODE_QUALITY

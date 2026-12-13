@@ -278,3 +278,12 @@ func step(dt:float) -> void:
         pool.set_instance_transform(i,Transform3D(basis_g,e.p))
         pool.set_instance_custom_data(i,Color(u,e.angle,e.type,e.texture_seed))
         pool.set_instance_color(i,e.color)
+
+func confetti(at:Vector3,speed:Vector3) -> void:
+    if not enabled:return
+    var colors:=[Color(2.4,.16,.03),Color(1.91,1.22,.025),Color(.06,.97,2.4),Color(.054,1.82,.38),Color(1.8,.046,.83)]
+    for i in 64:
+        var v:=randv(5.5,2.5,9.3)+speed*.31
+        puff(4,at+randv(.71,.03,.61),v,colors[i%5],rng.randf_range(.078,.209),rng.randf_range(1.1,2.21),.09,7.7,.76,1.64)
+    for i in 14:
+        puff(1,at+randv(.83,.0,.82),randv(3.2,1.53,7.8),Color(4.,2.72,.47),.55,.94,.33,6.21)

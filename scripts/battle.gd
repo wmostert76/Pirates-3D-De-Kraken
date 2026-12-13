@@ -5,10 +5,14 @@ const Ship:=preload("res://scripts/ship.gd")
 const Sea:=preload("res://scripts/sea.gd")
 const Beast:=preload("res://scripts/kraken.gd")
 const Effects:=preload("res://scripts/effects.gd")
+const Loot:=preload("res://scripts/loot.gd")
 const Comet:=preload("res://scripts/comet.gd")
 const ORBS:=[preload("res://models/orb0.glb"),preload("res://models/orb1.glb")]
 const RETICLE:=preload("res://shaders/reticle.gdshader")
 enum Mode {SOLO, LOCAL, WATCH}
+const LEVELS:=["Landrot","Zeebonk","Zeelegende"]
+var difficulty:=1
+var solo_team:=0
 signal sound(cue:String,where:Vector3)
 signal jolt(strength:float)
 signal cue(title:String,team:int)
@@ -18,6 +22,7 @@ var sea:Sea
 var fx:Effects
 var ships:Array[Ship]=[]
 var beast:=Beast.new()
+var loot:=Loot.new()
 var rng:=RandomNumberGenerator.new()
 var mode:=Mode.SOLO
 var elapsed:=0.
@@ -29,7 +34,7 @@ var loser:=-1
 var bump:=0.
 var touching:=false
 var ram_damage:Array[int]=[0,0]
-var screen_right:=Vector3.RIGHT
+var camera:Camera3D
 var last_grip:=-1
 var orbs:Array[Shot]=[]
 var input_enabled:=true
@@ -63,6 +68,9 @@ func prepare(water:Sea,effects:Effects) -> void:
     for i in 2:
         add_child(ships[i])
         ships[i].prepare(i,water)
+    add_child(loot)
+    loot.prepare(sea,fx,ships)
+    loot.collected.connect(_collected)
     add_child(beast)
     beast.prepare(sea)
     beast.spray.connect(fx.plume)
@@ -81,9 +89,11 @@ func begin(kind:Mode,seed_number:int) -> void:
     last_grip=-1
     rng.seed=seed_number
     clear_shots()
+    loot.reset(seed_number)
     fx.clear()
     beast.reset(rng.randf_range(17.,24.))
     for i in 2:
+        ships[i].controller=i if kind!=Mode.SOLO else i^solo_team
         total_hits[i]=0
         total_shots[i]=0
         escaped[i]=0
@@ -101,10 +111,18 @@ func dispose(s:Shot) -> void:
     if is_instance_valid(s.marker):s.marker.queue_free()
 
 func human(i:int) -> bool:
-    return mode==Mode.LOCAL or (mode==Mode.SOLO and i==0)
+    return mode==Mode.LOCAL or (mode==Mode.SOLO and i==solo_team)
+
+func team_for(controller:int) -> int:
+    return controller^solo_team if mode==Mode.SOLO else controller
 
 func fire_press(team:int) -> void:
     if human(team):pending[team]=.24
+
+func _collected(team:int,kind:int,_value:int) -> void:
+    sound.emit("plop" if kind==Loot.Kind.RUM else "kwak",ships[team].position)
+    if not human(team) and kind==Loot.Kind.RUM:
+        ships[team].ai_fire=minf(ships[team].ai_fire,Ship.RUM_RELOAD+.17)
 
 func _grabbed(team:int) -> void:
     pending[team]=0.
@@ -183,7 +201,7 @@ func ask_beast(eye:Vector3,forced:=-1) -> void:
     var target:=forced
     if target<0:
         if last_grip>=0:target=1-last_grip
-        elif mode==Mode.SOLO:target=0 if rng.randf()<.68 else 1
+        elif mode==Mode.SOLO:target=solo_team if rng.randf()<.68 else 1-solo_team
         else:target=rng.randi_range(0,1)
     last_grip=target
     beast.begin(ships[target],eye)
@@ -191,33 +209,40 @@ func ask_beast(eye:Vector3,forced:=-1) -> void:
 
 func step(dt:float,eye:Vector3) -> void:
     elapsed+=dt
+    for ship in ships:ship.lightweight=lite_test
     beast.step(dt,eye,rng)
     if beast.phase==Beast.Stage.DEEP and beast.delay<=0.:ask_beast(eye)
+    # On the first keypress, start at the last displayed position. The
+    # other ship can already have moved by the time steering finishes.
+    if input_enabled and beast.phase not in [Beast.Stage.RISE,Beast.Stage.GRIP]:
+        for i in 2:
+            if human(i):ships[i].adjust_aim(dt,camera,ships[1-i])
     for i in 2:
         var s:=ships[i]
         if human(i):
             if input_enabled:
-                s.keys(dt)
-                if not beast.phase in [Beast.Stage.RISE,Beast.Stage.GRIP]:s.adjust_aim(dt,screen_right)
+                s.keys(dt,mode==Mode.SOLO)
             else:s.steer(dt,0.,0.)
         else:
             s.sail_ai(dt,ships[1-i],rng)
         s.animate(dt)
     _collide(dt)
+    if not (ships[0].sinking or ships[1].sinking):
+        loot.step(dt,eye,beast.phase!=Beast.Stage.DEEP,lite_test)
     # Aim the selected bank throughout the approach, including during reload.
     if not lite_test:
         for i in 2:
             var ship:=ships[i]
             var point:=ship.aim_point(ships[1-i])
             if beast.is_gripping(ship):point=beast.aim()
-            ship.aim_bank(point)
+            if not ship.aim_blocked() or ship.trapped:ship.aim_bank(point)
     for i in 2:
         if ships[0].sinking or ships[1].sinking:break
         var s:=ships[i]
         var held:=false
         if input_enabled and human(i):
-            held=Input.is_physical_key_pressed(Ship.INPUT[i][4])
-            if i==1:held=held or Input.is_physical_key_pressed(KEY_KP_ENTER)
+            held=Input.is_physical_key_pressed(Ship.INPUT[s.controller][4])
+            if s.controller==1:held=held or Input.is_physical_key_pressed(KEY_KP_ENTER)
         if human(i):
             # During a grapple the pirate must deliberately fire again.
             if pending[i]>0. or (held and not s.trapped):launch(i)
@@ -225,7 +250,9 @@ func step(dt:float,eye:Vector3) -> void:
         else:
             s.ai_fire-=dt
             if s.ai_fire<=0. and launch(i):
-                s.ai_fire=rng.randf_range(1.86,4.27) if s.trapped else Ship.RELOAD+rng.randf_range(.04,.67)
+                s.ai_fire=rng.randf_range(1.86,4.27) if s.trapped else s.reload_span+rng.randf_range(.04,.67)
+                if mode==Mode.SOLO and not s.trapped:
+                    s.ai_fire=maxf(s.reload_span,s.ai_fire+[.46,0.,-.25][difficulty])
         fx.wake(s,dt)
     if not (ships[0].sinking or ships[1].sinking):_advance_shots(dt)
     if ships[0].sinking or ships[1].sinking:
@@ -234,6 +261,7 @@ func step(dt:float,eye:Vector3) -> void:
         var fallen:=ships[mini(loser,1)]
         if beast.phase!=Beast.Stage.DRAG:beast.abort()
         clear_shots()
+        loot.clear()
         sound.emit("wreck",fallen.position)
         jolt.emit(.77)
         defeated.emit(loser,fallen.sunk_by_beast)
@@ -271,7 +299,7 @@ func launch(i:int) -> bool:
     var foe:=ships[1-i]
     if s.sinking or foe.sinking or s.cooldown>0.:return false
     var special:=beast.is_gripping(s)
-    if (s.trapped or foe.trapped) and not special:return false
+    if (s.trapped or foe.trapped or s.aim_blocked()) and not special:return false
     var target:=s.aim_point(foe)
     if special:
         target=beast.aim()
@@ -280,13 +308,16 @@ func launch(i:int) -> bool:
         if not human(i):
             var distance:=s.position.distance_to(foe.position)
             var error:=1.42+distance*.062
+            if mode==Mode.SOLO:error*=[1.54,1.,.75][difficulty]
             target=foe.position+foe.velocity*flight_time(s,foe.position)*.86
             target+=Vector3(rng.randf_range(-error,error),0.,rng.randf_range(-error,error))
             target=target.limit_length(Ship.LIMIT+2.)
-        s.cooldown=Ship.RELOAD
+        s.cooldown=Ship.RUM_RELOAD if s.rum_left>0. else Ship.RELOAD
         if not human(1-i) and rng.randf()<(.47 if mode==Mode.WATCH else .37):
             foe.ai_turn=-1. if rng.randf()<.5 else 1.
             foe.ai_evade=rng.randf_range(.61,1.61)
+    s.reload_span=s.cooldown
+    s.crew.wave_time=.63
     var ports:=s.muzzles(target)
     if special:
         # Pick the closest mouth to the marked arm on the grabbed side.

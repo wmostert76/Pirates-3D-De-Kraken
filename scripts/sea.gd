@@ -19,6 +19,11 @@ const BANKS := [
     Vector3(-54.0,-3.0,14.1)
 ]
 const SUN := Vector3(-.43,.715,-.55)
+const EVENING_SUN := Vector3(.527,.058,-.846)
+var light:=DirectionalLight3D.new()
+var sunset:=false
+var dusk:=0.
+var crossing:=0.
 const SURF_SEC := 6.65
 const SURF_SPEED := 3.28
 const CLOCK_RATE := .92
@@ -83,7 +88,6 @@ func _lighting() -> void:
     env.fog_sky_affect=.07
     world.environment=env
     add_child(world)
-    var light:=DirectionalLight3D.new()
     light.light_energy=1.54
     light.light_color=Color("fff1d8")
     light.shadow_enabled=true
@@ -97,6 +101,35 @@ func _lighting() -> void:
     light.shadow_blur=1.0
     add_child(light)
     light.look_at(-SUN)
+
+# The two skies share the same surf, island bathymetry and reflected boats.
+# Only the illumination changes. The deck lights use this same interpolation.
+func set_sunset(on:bool,snap:=false) -> void:
+    sunset=on
+    if snap:
+        crossing=1. if on else 0.
+        _light_at(crossing)
+
+func _light_at(u:float) -> void:
+    dusk=smoothstep(.0,1.,u)
+    var direction:=SUN.normalized().slerp(EVENING_SUN.normalized(),dusk)
+    for surface_material:ShaderMaterial in [mat,sky_mat]:
+        surface_material.set_shader_parameter("sun",direction)
+        surface_material.set_shader_parameter("dusk",dusk)
+    # Keep the low light just above the rocks so sails still catch the sun.
+    light.look_at(-(direction+Vector3.UP*.15*dusk))
+    light.light_energy=lerpf(1.54,2.25,dusk)
+    light.light_color=Color("fff1d8").lerp(Color("ff9552"),dusk)
+    light.shadow_normal_bias=.92+.51*dusk
+    light.shadow_blur=1.+1.06*dusk
+    env.ambient_light_color=Color("cbe4ff").lerp(Color("c2b6f2"),dusk)
+    env.ambient_light_energy=lerpf(.73,.486,dusk)
+    env.glow_intensity=.54+.298*dusk
+    env.glow_bloom=.027+.018*dusk
+    env.fog_light_color=Color("b1edf6").lerp(Color("ff977c"),dusk)
+    env.fog_light_energy=lerpf(1.04,.924,dusk)
+    env.fog_sky_affect=.07-.051*dusk
+    env.tonemap_exposure=lerpf(1.04,1.08,dusk)
 
 func _land() -> void:
     leaves.shader=preload("res://shaders/fronds.gdshader")
@@ -180,6 +213,10 @@ func set_beast(state:Vector4, head:Vector3, arms:Array) -> void:
     mat.set_shader_parameter("ripples_arms",tips)
 
 func step(dt:float,a:Vector4,b:Vector4,speeds:Vector4) -> void:
+    var end:=1. if sunset else 0.
+    if crossing!=end:
+        crossing=move_toward(crossing,end,dt*.63)
+        _light_at(crossing)
     clock+=dt*CLOCK_RATE
     leaves.set_shader_parameter("time",clock)
     for i in birds.size():

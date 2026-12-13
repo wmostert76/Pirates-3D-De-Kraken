@@ -7,6 +7,7 @@ uniform sampler2D grit: repeat_enable,filter_linear_mipmap;
 uniform sampler2D grain: repeat_enable,filter_linear_mipmap;
 uniform sampler2D sky_map: repeat_enable,filter_linear_mipmap,source_color;
 uniform sampler2D trace: repeat_disable,filter_linear;
+uniform float dusk=0.;
 uniform vec3 sun=vec3(-.44,.75,.49);
 uniform vec4 rings[8];
 uniform vec4 head;
@@ -122,6 +123,7 @@ void fragment(){
         float remnant=smoothstep(.46,.79,hist.g*.91+fizz.r*.38+.33*fizz.g+.35*n2.z);
         beachCol=mix(beachCol,vec3(.86,.91,.89),remnant*sat(hist.g*4.)*.88);
     }
+    beachCol*=mix(vec3(1.),vec3(1.02,.531,.39),dusk);
     vec3 col=beachCol;
     if(sea>.0){
         float drift=time*.91+depth*.45*wash;
@@ -198,6 +200,14 @@ void fragment(){
             body+=bound_warning*vec3(1.06,.53,.06)*dash*exp(-sq((d-34.)/.145));
         }
         body*=1.-min(shade,.87);
+        if(dusk>.0){
+            vec3 cool=body*vec3(.77,.332,.625)+vec3(.016,.004,.022);
+            body=mix(body,cool,dusk);
+            float amber=pow(max(0.,dot(ref,sun)),6.);
+            vec3 skyline=mix(vec3(.69,.164,.26),vec3(.121,.108,.32),smoothstep(.02,.77,ref.y));
+            horizon=mix(horizon,skyline+vec3(1.24,.519,.096)*amber,dusk);
+            fr=mix(fr,min(.94,fr*1.45+.063),dusk);
+        }
         vec3 water=mix(body,horizon,fr);
         if(mirrors){
             vec4 clip=reflection_matrix*vec4(p.x,0.,p.y,1.);
@@ -210,7 +220,17 @@ void fragment(){
         }
         float highlight=dot(sun,ref);
         float spec=pow(max(0.,highlight),1600.)*2.7+pow(max(0.,highlight),180.)*.42;
-        water+=vec3(1.,.896,.65)*spec;
+        if(dusk>.0){
+            // A path of light elongated along the wind-ruffled facets.
+            vec2 along=normalize(sun.xz);
+            float align=dot(along,ref.xz);
+            float across=dot(vec2(-along.y,along.x),ref.xz);
+            float path=smoothstep(.12,.79,align)*exp(-sq(across*6.8)-sq((ref.y-sun.y)*2.56));
+            float glitter=pow(max(0.,highlight),46.);
+            water+=dusk*(vec3(1.24,.355,.043)*path+vec3(.813,.234,.061)*glitter);
+            spec+=dusk*3.2*pow(max(0.,highlight),440.);
+        }
+        water+=mix(vec3(1.,.896,.65),vec3(1.,.524,.18),dusk)*spec;
         // Turbulent foam from Strand, advected with the breaking front and backwash.
         float front=1.-smoothstep(3.,9.,abs(q));
         vec2 fuv=vec2(p.x-.08*time,mix(p.y,.73*q+.42*p.y-1.08*P.y,front));
@@ -243,6 +263,7 @@ void fragment(){
             sat(.38+.22*n.y+.19*dot(n,sun)+.39*foam1.g+.44*swirl.y+.08*P.y+.19*foam2.b));
         foamColor+=vec3(.084,.047,.015)*glow+vec3(.13)*sat(coverage-.5);
         foamColor*=1.-.1*sat(.5-foam1.g)*sat(2.-c*1.6);
+        foamColor*=mix(vec3(1.),vec3(1.,.567,.59),dusk);
         water=mix(water,foamColor,.21*soft);
         water=mix(water,foamColor,opacity*.96);
         col=mix(col,water,sea);

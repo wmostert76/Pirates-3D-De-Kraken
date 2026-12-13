@@ -3,7 +3,7 @@ import bpy
 from pathlib import Path
 src=Path(__file__).resolve().parents[1]
 files=sorted((src/'blender').glob('*.blend'))
-assert len(files)==10,files
+assert len(files)==17,files
 for path in files:
     bpy.ops.wm.open_mainfile(filepath=str(path),load_ui=False)
     assert (src/'models'/(path.stem+'.glb')).is_file()
@@ -23,6 +23,17 @@ for path in files:
             assert port.parent.name==key.replace('Port_','Mount_')
             assert port.location.z>1.0 and abs(port.location.x)+abs(port.location.y)<1e-5
             assert abs(max(v.co.z for v in port.parent.data.vertices)-port.location.z)<.001
+    expected={
+        'bram':{'Coat','Face','Left','Right'},
+        'zora':{'Coat','Face','Left','Right'},
+        'maat':{'Coat','Face','Left','Right'},
+        'matroos':{'Coat','Face','Left','Right'},
+        'kwak':{'Float','Face'},
+        'rum':{'Rum'},
+        'koko':{'Bird','Face','Left','Right'}
+    }
+    if path.stem in expected:
+        assert {o.name for o in meshes}==expected[path.stem],path
     if path.stem=='kraken':
         assert len(bpy.data.objects['EightArms'].data.bones)==128
         assert len(bpy.data.objects['Coils'].vertex_groups)==128

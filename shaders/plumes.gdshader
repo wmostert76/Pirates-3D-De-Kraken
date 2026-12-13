@@ -18,7 +18,10 @@ void fragment(){
     float radial=1.-dst;
     float alpha=0.;
     vec3 col=COLOR.rgb;
-    if(kind<.5){
+    if(kind>3.5){
+        float tumble=abs(cos(age*17.+data.w*37.));
+        alpha=(1.-smoothstep(.38,.47,abs(uv.y)))*(1.-smoothstep(.34,.48,abs(uv.x)/(.15+.85*tumble)))*(1.-smoothstep(.65,1.,age));
+    }else if(kind<.5){
         // Lit embers and elongated spray
         alpha=clamp(radial*1.41,0.,1.)*(1.-age*age);
     }else if(kind<1.5){
